@@ -1,0 +1,780 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <meta name="theme-color" content="#0064ff">
+    <meta name="description" content="通过立体声判断箭矢方向的音频游戏">
+
+    <!-- PWA支持 -->
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="箭矢躲避">
+
+    <title>立体声箭矢躲避游戏</title>
+
+    <!-- PWA Manifest -->
+    <link rel="manifest" href="manifest.json">
+    <link rel="apple-touch-icon" href="icon-192.png">
+
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        body {
+            background: #000;
+            color: #fff;
+            font-family: 'Courier New', monospace;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            overflow: hidden;
+            touch-action: none;
+        }
+
+        #gameContainer {
+            position: relative;
+            width: 540px;
+            height: 960px;
+            max-width: 100vw;
+            max-height: 100vh;
+            background: #000;
+            border: 2px solid #444;
+            box-shadow: 0 0 30px rgba(0, 100, 255, 0.3);
+        }
+
+        #gameCanvas {
+            width: 100%;
+            height: 100%;
+            display: block;
+            cursor: none;
+        }
+
+        #ui {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            padding: 20px;
+            pointer-events: none;
+            z-index: 10;
+        }
+
+        .info {
+            color: #fff;
+            font-size: 32px;
+            margin: 8px 0;
+            text-shadow: 2px 2px 6px rgba(0,0,0,1);
+            font-weight: bold;
+        }
+
+        .small-info {
+            color: #fff;
+            font-size: 20px;
+            margin: 5px 0;
+            text-shadow: 2px 2px 4px rgba(0,0,0,1);
+        }
+
+        #gameOver {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            font-size: 42px;
+            color: #f00;
+            text-shadow: 3px 3px 8px rgba(0,0,0,1);
+            display: none;
+            text-align: center;
+            z-index: 20;
+        }
+
+        #startScreen {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.95);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 30;
+            pointer-events: all;
+        }
+
+        #startButton {
+            padding: 20px 50px;
+            font-size: 32px;
+            background: linear-gradient(135deg, #0064ff, #00f);
+            color: #fff;
+            border: none;
+            border-radius: 10px;
+            cursor: pointer;
+            box-shadow: 0 5px 20px rgba(0, 100, 255, 0.5);
+            font-family: 'Courier New', monospace;
+            font-weight: bold;
+            margin-top: 30px;
+        }
+
+        #startButton:active {
+            transform: scale(0.95);
+        }
+
+        .title {
+            font-size: 48px;
+            margin-bottom: 20px;
+            text-shadow: 3px 3px 10px rgba(0, 100, 255, 0.8);
+        }
+
+        .subtitle {
+            font-size: 20px;
+            color: #0ff;
+            margin-bottom: 40px;
+        }
+
+        /* 按钮组样式 */
+        .button-group {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            display: flex;
+            gap: 10px;
+            pointer-events: all;
+            z-index: 15;
+        }
+
+        .game-button {
+            padding: 10px 20px;
+            border: 2px solid #fff;
+            border-radius: 5px;
+            font-family: 'Courier New', monospace;
+            font-size: 16px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: all 0.3s;
+            color: #fff;
+        }
+
+        .game-button:hover {
+            transform: scale(1.05);
+        }
+
+        #restartButton {
+            background: rgb(0, 100, 200);
+        }
+
+        #muteButton {
+            background: rgb(100, 100, 100);
+        }
+
+        #muteButton.muted {
+            background: rgb(200, 0, 0);
+        }
+
+        #blackScreenButton {
+            background: #333;
+        }
+
+        #blackScreenButton.active {
+            background: #ff6400;
+            border-color: #ff6400;
+        }
+
+        @media (max-width: 600px) {
+            #gameContainer {
+                width: 100vw;
+                height: 100vh;
+                border: none;
+            }
+
+            .game-button {
+                padding: 8px 12px;
+                font-size: 14px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div id="gameContainer">
+        <canvas id="gameCanvas" width="540" height="960"></canvas>
+
+        <div id="startScreen">
+            <div class="title">🎯 箭矢躲避</div>
+            <div class="subtitle">请戴上耳机获得最佳体验</div>
+            <button id="startButton">开始游戏</button>
+        </div>
+
+        <div id="ui">
+            <div class="info" id="level">Level 1</div>
+            <div class="info" id="score">Score: 0</div>
+            <div class="small-info" id="progress">Progress: 0/10</div>
+        </div>
+
+        <div class="button-group">
+            <button id="restartButton" class="game-button">RESTART</button>
+            <button id="muteButton" class="game-button">SOUND</button>
+            <button id="blackScreenButton" class="game-button">VISUAL</button>
+        </div>
+
+        <div id="gameOver">
+            GAME OVER!<br>
+            <small style="font-size: 24px;">Click RESTART</small>
+        </div>
+    </div>
+
+    <script>
+        // 游戏配置
+        const SCREEN_WIDTH = 540;
+        const SCREEN_HEIGHT = 960;
+        const PLAYER_WIDTH = 0.2;
+        const FPS = 60;
+
+        const DIFFICULTY_LEVELS = [
+            { name: "Level 1", speed: 0.7, interval: 2.5, maxArrows: 1 },
+            { name: "Level 2", speed: 1.0, interval: 2.0, maxArrows: 2 },
+            { name: "Level 3", speed: 1.3, interval: 1.5, maxArrows: 2 },
+            { name: "Level 4", speed: 1.6, interval: 1.2, maxArrows: 3 },
+            { name: "Level 5", speed: 2.0, interval: 1.0, maxArrows: 3 }
+        ];
+
+        // Canvas
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+
+        // 资源加载器
+        class ResourceLoader {
+            constructor() {
+                this.resources = {};
+            }
+
+            async loadImage(name, path) {
+                return new Promise((resolve) => {
+                    const img = new Image();
+                    img.onload = () => {
+                        this.resources[name] = img;
+                        resolve(img);
+                    };
+                    img.onerror = () => resolve(null);
+                    img.src = path;
+                });
+            }
+
+            async loadAudio(name, path) {
+                return new Promise((resolve) => {
+                    const audio = new Audio();
+                    audio.onloadeddata = () => {
+                        this.resources[name] = audio;
+                        resolve(audio);
+                    };
+                    audio.onerror = () => resolve(null);
+                    audio.src = path;
+                    audio.load();
+                });
+            }
+
+            async loadAll() {
+                await Promise.all([
+                    this.loadImage('player', '81.png'),
+                    this.loadImage('arrow', 'arrow2.png'),
+                    this.loadAudio('arrowFlight', 'arrow_final.wav'),
+                    this.loadAudio('hit', '1.mp3'),
+                ]);
+            }
+
+            get(name) {
+                return this.resources[name];
+            }
+        }
+
+        // 音频引擎
+        class AudioEngine {
+            constructor(loader) {
+                this.loader = loader;
+                this.audioContext = null;
+                this.activeArrowSounds = new Map();
+                this.arrowBuffer = null;
+                this.hitBuffer = null;
+            }
+
+            async init() {
+                if (!this.audioContext) {
+                    this.audioContext = new (window.AudioContext || window.webkitAudioContext)();
+                }
+                if (this.audioContext.state === 'suspended') {
+                    await this.audioContext.resume();
+                }
+                await this.loadAudioBuffers();
+            }
+
+            async loadAudioBuffers() {
+                const arrowAudio = this.loader.get('arrowFlight');
+                const hitAudio = this.loader.get('hit');
+
+                if (arrowAudio) {
+                    try {
+                        const response = await fetch(arrowAudio.src);
+                        const arrayBuffer = await response.arrayBuffer();
+                        this.arrowBuffer = await this.audioContext.decodeAudioData(arrayBuffer);
+                    } catch (e) {
+                        console.warn('Arrow audio load failed:', e);
+                    }
+                }
+
+                if (hitAudio) {
+                    try {
+                        const response = await fetch(hitAudio.src);
+                        const arrayBuffer = await response.arrayBuffer();
+                        this.hitBuffer = await this.audioContext.decodeAudioData(arrayBuffer);
+                    } catch (e) {
+                        console.warn('Hit audio load failed:', e);
+                    }
+                }
+            }
+
+            enhanceStereoPosition(position) {
+                const pan = position * 2.0 - 1.0;
+                const enhanced = Math.sign(pan) * Math.pow(Math.abs(pan), 2.0);
+                return Math.max(0.0, Math.min(1.0, (enhanced + 1.0) / 2.0));
+            }
+
+            playArrow(arrowId, position, distance) {
+                if (!this.arrowBuffer || !this.audioContext) return null;
+
+                try {
+                    const source = this.audioContext.createBufferSource();
+                    const gainNode = this.audioContext.createGain();
+                    const panNode = this.audioContext.createStereoPanner();
+
+                    source.buffer = this.arrowBuffer;
+                    source.loop = false;
+
+                    source.connect(gainNode);
+                    gainNode.connect(panNode);
+                    panNode.connect(this.audioContext.destination);
+
+                    this.updateArrowSound(arrowId, position, distance, gainNode, panNode);
+
+                    source.start(0);
+
+                    this.activeArrowSounds.set(arrowId, { source, gainNode, panNode });
+                    return { source, gainNode, panNode };
+                } catch (e) {
+                    return null;
+                }
+            }
+
+            updateArrowSound(arrowId, position, distance, gainNode, panNode) {
+                if (!gainNode || !panNode) {
+                    const nodes = this.activeArrowSounds.get(arrowId);
+                    if (!nodes) return;
+                    gainNode = nodes.gainNode;
+                    panNode = nodes.panNode;
+                }
+
+                const normalizedDistance = 1.0 - distance;
+                const baseVolume = 0.5;
+                const volume = baseVolume + (1.0 - baseVolume) * Math.pow(normalizedDistance, 2.0);
+
+                const enhancedPos = this.enhanceStereoPosition(position);
+                const pan = enhancedPos * 2.0 - 1.0;
+
+                gainNode.gain.value = volume * 0.4;
+                panNode.pan.value = Math.max(-1, Math.min(1, pan));
+            }
+
+            stopArrow(arrowId) {
+                const nodes = this.activeArrowSounds.get(arrowId);
+                if (nodes) {
+                    try {
+                        nodes.source.stop();
+                    } catch (e) {}
+                    this.activeArrowSounds.delete(arrowId);
+                }
+            }
+
+            playHit() {
+                if (!this.hitBuffer || !this.audioContext) return;
+
+                try {
+                    const source = this.audioContext.createBufferSource();
+                    const gainNode = this.audioContext.createGain();
+
+                    source.buffer = this.hitBuffer;
+                    gainNode.gain.value = 0.6;
+
+                    source.connect(gainNode);
+                    gainNode.connect(this.audioContext.destination);
+
+                    source.start(0, 0, 1.0);
+                } catch (e) {}
+            }
+
+            playMiss() {
+                if (!this.audioContext) return;
+
+                try {
+                    const oscillator = this.audioContext.createOscillator();
+                    const gainNode = this.audioContext.createGain();
+
+                    oscillator.type = 'sine';
+                    oscillator.frequency.setValueAtTime(800, this.audioContext.currentTime);
+                    oscillator.frequency.linearRampToValueAtTime(1600, this.audioContext.currentTime + 0.2);
+
+                    gainNode.gain.setValueAtTime(0.3, this.audioContext.currentTime);
+                    gainNode.gain.exponentialRampToValueAtTime(0.01, this.audioContext.currentTime + 0.2);
+
+                    oscillator.connect(gainNode);
+                    gainNode.connect(this.audioContext.destination);
+
+                    oscillator.start();
+                    oscillator.stop(this.audioContext.currentTime + 0.2);
+                } catch (e) {}
+            }
+        }
+
+        // 游戏类
+        class Game {
+            constructor(loader) {
+                this.loader = loader;
+                this.audio = new AudioEngine(loader);
+                this.debugMode = true;
+                this.nextArrowId = 0;
+                this.keys = {};
+                this.reset();
+                this.lastFrameTime = performance.now();
+            }
+
+            reset() {
+                this.playerPos = 0.5;
+                this.currentLevel = 0;
+                this.score = 0;
+                this.arrows = [];
+                this.gameOver = false;
+                this.lastSpawnTime = 0;
+                this.arrowsDodged = 0;
+                this.levelRequirement = 10;
+                this.gameTime = 0;
+                this.blackScreenMode = false;
+                this.hitSoundMuted = false;
+
+                document.getElementById('gameOver').style.display = 'none';
+                this.updateButtons();
+            }
+
+            toggleBlackScreenMode() {
+                this.blackScreenMode = !this.blackScreenMode;
+                this.playerPos = 0.5;
+                this.updateButtons();
+                console.log('[MODE] Black screen:', this.blackScreenMode ? 'ON' : 'OFF');
+            }
+
+            toggleMute() {
+                this.hitSoundMuted = !this.hitSoundMuted;
+                this.playerPos = 0.5;
+                this.updateButtons();
+                console.log('[SOUND] Hit sound:', this.hitSoundMuted ? 'MUTED' : 'UNMUTED');
+            }
+
+            updateButtons() {
+                const blackBtn = document.getElementById('blackScreenButton');
+                const muteBtn = document.getElementById('muteButton');
+
+                if (this.blackScreenMode) {
+                    blackBtn.textContent = 'AUDIO';
+                    blackBtn.classList.add('active');
+                } else {
+                    blackBtn.textContent = 'VISUAL';
+                    blackBtn.classList.remove('active');
+                }
+
+                if (this.hitSoundMuted) {
+                    muteBtn.textContent = 'MUTED';
+                    muteBtn.classList.add('muted');
+                } else {
+                    muteBtn.textContent = 'SOUND';
+                    muteBtn.classList.remove('muted');
+                }
+            }
+
+            spawnArrow() {
+                const difficulty = DIFFICULTY_LEVELS[this.currentLevel];
+                if (this.arrows.length >= difficulty.maxArrows) return;
+
+                const startPos = Math.random();
+                const arrowId = this.nextArrowId++;
+
+                const arrow = {
+                    id: arrowId,
+                    startPos: startPos,
+                    currentPos: startPos,
+                    distance: 1.0,
+                    speed: difficulty.speed,
+                    playerStartPos: this.playerPos,
+                    playerMoved: false,
+                    audioNodes: null
+                };
+
+                arrow.audioNodes = this.audio.playArrow(arrowId, startPos, 1.0);
+                this.arrows.push(arrow);
+            }
+
+            handleInput() {
+                const moveSpeed = 0.4;
+                const dt = 1 / FPS;
+
+                if (this.keys['ArrowLeft']) {
+                    this.playerPos -= moveSpeed * dt;
+                }
+                if (this.keys['ArrowRight']) {
+                    this.playerPos += moveSpeed * dt;
+                }
+
+                this.playerPos = Math.max(0.0, Math.min(1.0, this.playerPos));
+
+                for (const arrow of this.arrows) {
+                    const movementFromStart = Math.abs(this.playerPos - arrow.playerStartPos);
+                    if (movementFromStart > 0.01 && !arrow.playerMoved) {
+                        arrow.playerMoved = true;
+                    }
+                }
+            }
+
+            update(dt) {
+                if (this.gameOver) return;
+
+                this.gameTime += dt;
+                this.handleInput();
+
+                const difficulty = DIFFICULTY_LEVELS[this.currentLevel];
+                if (this.gameTime - this.lastSpawnTime > difficulty.interval) {
+                    this.spawnArrow();
+                    this.lastSpawnTime = this.gameTime;
+                }
+
+                for (let i = this.arrows.length - 1; i >= 0; i--) {
+                    const arrow = this.arrows[i];
+                    arrow.distance -= arrow.speed * dt;
+
+                    this.audio.updateArrowSound(arrow.id, arrow.currentPos, arrow.distance);
+
+                    if (arrow.distance <= 0) {
+                        this.audio.stopArrow(arrow.id);
+
+                        if (Math.abs(arrow.currentPos - this.playerPos) < PLAYER_WIDTH / 2) {
+                            if (!this.hitSoundMuted) {
+                                this.audio.playHit();
+                            }
+                            this.gameOver = true;
+                            document.getElementById('gameOver').style.display = 'block';
+                        } else {
+                            this.audio.playMiss();
+
+                            if (!arrow.playerMoved) {
+                                this.score += 20;
+                            } else {
+                                this.score += 10;
+                            }
+
+                            this.arrowsDodged++;
+
+                            if (this.arrowsDodged >= this.levelRequirement) {
+                                this.levelUp();
+                            }
+                        }
+
+                        this.arrows.splice(i, 1);
+
+                        if (this.arrows.length === 0) {
+                            this.playerPos = 0.5;
+                        }
+                    }
+                }
+
+                this.updateUI();
+            }
+
+            levelUp() {
+                if (this.currentLevel < DIFFICULTY_LEVELS.length - 1) {
+                    this.currentLevel++;
+                    this.arrowsDodged = 0;
+                    this.score += 50;
+                }
+            }
+
+            updateUI() {
+                document.getElementById('level').textContent = `Level ${this.currentLevel + 1}`;
+
+                const scoreLabel = this.blackScreenMode ? 'Real Scores' : 'Unreliable scores';
+                const scoreColor = this.blackScreenMode ? '#0f0' : '#f00';
+
+                const scoreElement = document.getElementById('score');
+                scoreElement.textContent = `${scoreLabel}: ${this.score}`;
+                scoreElement.style.color = scoreColor;
+
+                document.getElementById('progress').textContent =
+                    `Progress: ${this.arrowsDodged}/${this.levelRequirement}`;
+            }
+
+            render() {
+                ctx.fillStyle = '#000';
+                ctx.fillRect(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT);
+
+                // 绘制玩家（黑屏和亮屏都显示）
+                if (this.debugMode || this.blackScreenMode) {
+                    const playerImg = this.loader.get('player');
+                    const playerX = this.playerPos * SCREEN_WIDTH;
+
+                    if (playerImg) {
+                        const playerWidth = PLAYER_WIDTH * SCREEN_WIDTH;
+                        const scale = playerWidth / playerImg.width;
+                        const playerHeight = playerImg.height * scale;
+
+                        ctx.drawImage(
+                            playerImg,
+                            playerX - playerWidth / 2,
+                            SCREEN_HEIGHT - 10 - playerHeight,
+                            playerWidth,
+                            playerHeight
+                        );
+                    } else {
+                        const playerWidth = PLAYER_WIDTH * SCREEN_WIDTH;
+                        ctx.fillStyle = '#0f0';
+                        ctx.fillRect(
+                            playerX - playerWidth / 2,
+                            SCREEN_HEIGHT - 100,
+                            playerWidth,
+                            30
+                        );
+                    }
+                }
+
+                // 只在亮屏模式下绘制箭矢
+                if (this.debugMode && !this.blackScreenMode) {
+                    const arrowImg = this.loader.get('arrow');
+                    this.arrows.forEach(arrow => {
+                        const x = arrow.currentPos * SCREEN_WIDTH;
+                        const y = (1.0 - arrow.distance) * SCREEN_HEIGHT;
+
+                        if (arrowImg) {
+                            const arrowWidth = SCREEN_WIDTH * 0.16;
+                            const scale = arrowWidth / arrowImg.width;
+                            const arrowHeight = arrowImg.height * scale;
+
+                            ctx.drawImage(
+                                arrowImg,
+                                x - arrowWidth / 2,
+                                y - arrowHeight,
+                                arrowWidth,
+                                arrowHeight
+                            );
+                        } else {
+                            const radius = 15 + arrow.distance * 30;
+                            ctx.fillStyle = '#f00';
+                            ctx.beginPath();
+                            ctx.arc(x, y, radius, 0, Math.PI * 2);
+                            ctx.fill();
+                        }
+
+                        ctx.strokeStyle = 'rgba(50, 50, 150, 0.5)';
+                        ctx.lineWidth = 1;
+                        ctx.beginPath();
+                        ctx.moveTo(x, 0);
+                        ctx.lineTo(x, y);
+                        ctx.stroke();
+                    });
+                }
+            }
+
+            gameLoop(timestamp) {
+                const dt = Math.min((timestamp - this.lastFrameTime) / 1000, 0.1);
+                this.lastFrameTime = timestamp;
+
+                this.update(dt);
+                this.render();
+
+                requestAnimationFrame((ts) => this.gameLoop(ts));
+            }
+        }
+
+        // 初始化
+        let game;
+
+        async function initGame() {
+            const loader = new ResourceLoader();
+            await loader.loadAll();
+
+            game = new Game(loader);
+
+            // 鼠标控制
+            canvas.addEventListener('mousemove', (e) => {
+                const rect = canvas.getBoundingClientRect();
+                const x = e.clientX - rect.left;
+                game.playerPos = Math.max(0, Math.min(1, x / rect.width));
+            });
+
+            // 触控控制
+            canvas.addEventListener('touchmove', (e) => {
+                e.preventDefault();
+                const rect = canvas.getBoundingClientRect();
+                const x = e.touches[0].clientX - rect.left;
+                game.playerPos = Math.max(0, Math.min(1, x / rect.width));
+            });
+
+            // 键盘控制
+            document.addEventListener('keydown', (e) => {
+                game.keys[e.key] = true;
+
+                if (e.key === 'r' || e.key === 'R') {
+                    game.reset();
+                } else if (e.key === 'd' || e.key === 'D') {
+                    game.debugMode = !game.debugMode;
+                } else if (e.key === 'b' || e.key === 'B') {
+                    game.toggleBlackScreenMode();
+                }
+            });
+
+            document.addEventListener('keyup', (e) => {
+                game.keys[e.key] = false;
+            });
+
+            // 按钮事件
+            document.getElementById('restartButton').addEventListener('click', () => {
+                game.reset();
+            });
+
+            document.getElementById('muteButton').addEventListener('click', () => {
+                game.toggleMute();
+            });
+
+            document.getElementById('blackScreenButton').addEventListener('click', () => {
+                game.toggleBlackScreenMode();
+            });
+
+            requestAnimationFrame((ts) => game.gameLoop(ts));
+        }
+
+        // 开始按钮
+        document.getElementById('startButton').addEventListener('click', async () => {
+            document.getElementById('startScreen').style.display = 'none';
+            await initGame();
+            await game.audio.init();
+        });
+
+        // 注册Service Worker
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', () => {
+                navigator.serviceWorker.register('./service-worker.js')
+                    .then(() => console.log('PWA ready!'))
+                    .catch(err => console.log('SW failed:', err));
+            });
+        }
+    </script>
+</body>
+</html>
