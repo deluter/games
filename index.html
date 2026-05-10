@@ -307,10 +307,32 @@
                 if (!this.audioContext) {
                     this.audioContext = new (window.AudioContext || window.webkitAudioContext)();
                 }
+
+                // 移动端必须：强制恢复 AudioContext
                 if (this.audioContext.state === 'suspended') {
+                    console.log('[Audio] Resuming suspended AudioContext...');
                     await this.audioContext.resume();
                 }
+
+                console.log('[Audio] AudioContext state:', this.audioContext.state);
                 await this.loadAudioBuffers();
+
+                // 移动端关键：播放一个静音音频以"解锁"音频系统
+                await this.unlockAudio();
+            }
+
+            async unlockAudio() {
+                // 创建一个极短的静音音频来激活移动端音频系统
+                try {
+                    const buffer = this.audioContext.createBuffer(1, 1, 22050);
+                    const source = this.audioContext.createBufferSource();
+                    source.buffer = buffer;
+                    source.connect(this.audioContext.destination);
+                    source.start(0);
+                    console.log('[Audio] Mobile audio unlocked');
+                } catch (e) {
+                    console.warn('[Audio] Failed to unlock:', e);
+                }
             }
 
             async loadAudioBuffers() {
@@ -636,21 +658,24 @@
                         const scale = playerWidth / playerImg.width;
                         const playerHeight = playerImg.height * scale;
 
+                        // 向上提升一个身位高度，避开底部浏览器工具栏
                         ctx.drawImage(
                             playerImg,
                             playerX - playerWidth / 2,
-                            SCREEN_HEIGHT - 10 - playerHeight,
+                            SCREEN_HEIGHT - 10 - playerHeight * 2,
                             playerWidth,
                             playerHeight
                         );
                     } else {
                         const playerWidth = PLAYER_WIDTH * SCREEN_WIDTH;
+                        const playerHeight = 80; // 默认高度
                         ctx.fillStyle = '#0f0';
+                        // 向上提升一个身位高度，避开底部浏览器工具栏
                         ctx.fillRect(
                             playerX - playerWidth / 2,
-                            SCREEN_HEIGHT - 100,
+                            SCREEN_HEIGHT - 10 - playerHeight * 2,
                             playerWidth,
-                            30
+                            playerHeight
                         );
                     }
                 }
